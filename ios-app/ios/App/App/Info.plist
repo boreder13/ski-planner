@@ -72,6 +72,8 @@
 	<string>Allow "Always" so Ski Planner keeps following your route while your phone is in your pocket or locked.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>Allow "Always" so Ski Planner keeps following your route while your phone is in your pocket or locked.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

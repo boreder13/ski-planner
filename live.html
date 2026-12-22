@@ -3,58 +3,107 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Live location · Ski Planner</title>
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-html,body{margin:0;height:100%;font:15px/1.4 -apple-system,system-ui,sans-serif;color:#0f172a}
+html,body{margin:0;height:100%;font:15px/1.4 -apple-system,system-ui,sans-serif;color:#0f172a;-webkit-tap-highlight-color:transparent}
 #map{position:absolute;inset:0}
-#card{position:absolute;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:1000;background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:12px 14px;max-width:520px;margin:0 auto}
+#card{position:absolute;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:1000;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:20px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:12px 14px;max-width:520px;margin:0 auto;max-height:55vh;overflow:auto}
 #card h1{font-size:17px;margin:0 0 2px}
-#card .sub{color:#475569;font-size:13.5px}
-#card .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
-#card a{flex:1;text-align:center;text-decoration:none;font-weight:600;font-size:14px;padding:10px 8px;border-radius:10px;background:#eef2ff;color:#1e40af;white-space:nowrap}
-#card a.pri{background:#2563eb;color:#fff}
+.sub{color:#475569;font-size:13.5px}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+a.b,button.b{flex:1;text-align:center;text-decoration:none;font:600 14px -apple-system,system-ui,sans-serif;padding:10px 8px;border-radius:99px;background:#eef2ff;color:#1e40af;white-space:nowrap;border:0}
+a.b.pri,button.b.pri{background:#2563eb;color:#fff}
 .dot{width:20px;height:20px;border-radius:50%;background:#7c3aed;border:3px solid #fff;box-shadow:0 0 0 2px #7c3aed,0 2px 8px rgba(0,0,0,.4)}
 .dot.old{background:#94a3b8;box-shadow:0 0 0 2px #94a3b8}
+.fm{width:32px;height:32px;border-radius:50%;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.fm.old{opacity:.55}.fm.me{outline:3px solid #2563eb}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#16a34a;margin-right:6px;vertical-align:1px;animation:p 1.6s infinite}
 @keyframes p{50%{opacity:.3}}
+.mem{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:.5px solid rgba(60,60,67,.18)}
+.mem:first-of-type{border-top:0}
+.av{flex:0 0 34px;height:34px;border-radius:50%;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.mem .mx{flex:1;min-width:0}.mem .ml{display:flex;gap:6px}
+.mem .ml a{font:600 12.5px -apple-system,system-ui,sans-serif;padding:6px 10px;border-radius:99px;background:#eef2ff;color:#1e40af;text-decoration:none}
 </style></head>
 <body>
 <div id="map"></div>
-<div id="card"><h1 id="ttl">Loading location…</h1><div class="sub" id="info"></div><div class="row" id="btns"></div></div>
+<div id="card"><h1 id="ttl">Loading…</h1><div class="sub" id="info"></div><div id="list"></div><div class="row" id="btns"></div></div>
 <script>
-const topic=(location.hash||"").slice(1).replace(/[^A-Za-z0-9_-]/g,"");
+const H=location.hash||"";
+const group=(H.match(/g=(skg-[a-z0-9]+)/i)||[])[1];
+const topic=group||H.slice(1).replace(/[^A-Za-z0-9_-]/g,"");
 const map=L.map("map",{zoomControl:true}).setView([45.96,7.70],12);
 const osm=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});
 const topo=L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:"© OpenStreetMap, SRTM · © OpenTopoMap"});
 const pistes=L.tileLayer("https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png",{maxZoom:18,attribution:"Pistes © OpenSnowMap"});
 topo.addTo(map);pistes.addTo(map);
 L.control.layers({"Terrain":topo,"Street":osm},{"Ski pistes":pistes},{position:"topright"}).addTo(map);
-let marker=null,trail=null,fitted=false;
 const $=id=>document.getElementById(id);
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?"just now":m<60?m+" min ago":Math.floor(m/60)+" h "+(m%60)+" min ago";};
 const hhmm=t=>new Date(t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+const COLORS=["#7c3aed","#ea580c","#0891b2","#db2777","#16a34a","#ca8a04","#2563eb","#dc2626"];
+const colorOf=id=>{let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length];};
+const initials=n=>String(n||"?").trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase()||"?";
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+const mapsLinks=(p,name,cls,other)=>{const q=encodeURIComponent(name||"Friend");return `<a class="${cls}" href="https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${q}">Apple Maps</a><a class="${cls}" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}">Google Maps</a>`+(other&&!isIOS?`<a class="${cls}" href="geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}(${q})">Other app</a>`:"");};
+
+// sharing my own spot from this page (group links only)
+let me={};try{me=JSON.parse(localStorage.getItem("skp-live-me")||"{}");}catch(e){}
+if(!me.id){const a=new Uint8Array(8);crypto.getRandomValues(a);me.id="w"+Array.from(a,b=>(b%36).toString(36)).join("");}
+const saveMe=()=>{try{localStorage.setItem("skp-live-me",JSON.stringify(me));}catch(e){}};saveMe();
+let watch=null,lastSent=0,lastPos=null;
+function startSharing(){
+  if(!me.name){const n=prompt("Your name (shown to the group):","");if(!n)return;me.name=n.trim().slice(0,30);saveMe();}
+  if(!navigator.geolocation){alert("Location isn't available in this browser.");return;}
+  watch=navigator.geolocation.watchPosition(p=>{lastPos={lat:+p.coords.latitude.toFixed(6),lon:+p.coords.longitude.toFixed(6),alt:p.coords.altitude!=null?Math.round(p.coords.altitude):null,spd:p.coords.speed!=null&&p.coords.speed>=0?+(p.coords.speed*3.6).toFixed(1):null,t:Date.now()};
+    if(Date.now()-lastSent>110000)send();},e=>{alert(e.code===1?"Allow location for this page to share your spot.":"Couldn't get your location.");stopSharing();},{enableHighAccuracy:true,maximumAge:15000,timeout:30000});
+  render();}
+async function send(extra){if(!lastPos)return;lastSent=Date.now();
+  try{await fetch("https://ntfy.sh/"+topic,{method:"POST",body:JSON.stringify(Object.assign({id:me.id,name:me.name,web:true,until:Date.now()+3*3600e3},lastPos,extra||{}))});}catch(e){}
+  load();}
+function stopSharing(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;if(lastPos)send({ended:true});render();}
+setInterval(()=>{if(watch!=null&&lastPos&&Date.now()-lastSent>110000)send();},30000);
+
+const markers={},trails={};let fitted=false,people={};
 async function load(){
-  if(!topic){$("ttl").textContent="This link is incomplete";$("info").textContent="Ask your friend to share the live link again.";return;}
+  if(!topic){$("ttl").textContent="This link is incomplete";$("info").textContent="Ask your friend to share the link again.";return;}
   let pts=[];
   try{const r=await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=12h`,{cache:"no-store"});const txt=await r.text();
     txt.split("\n").forEach(l=>{if(!l.trim())return;try{const e=JSON.parse(l);if(e.event==="message"){const m=JSON.parse(e.message);if(isFinite(m.lat)&&isFinite(m.lon))pts.push(m);}}catch(x){}});}
   catch(e){$("info").textContent="Can't reach the live feed right now. Retrying…";return;}
-  if(!pts.length){$("ttl").textContent="Waiting for the first position…";$("info").textContent="This updates on its own. Your friend may not have GPS signal yet.";return;}
-  pts.sort((a,b)=>a.t-b.t);const p=pts[pts.length-1],ll=[p.lat,p.lon];
-  const ended=p.ended||(p.until&&p.until<Date.now()), stale=Date.now()-p.t>15*60000;
-  const icon=L.divIcon({className:"",html:`<div class="dot${ended||stale?" old":""}"></div>`,iconSize:[20,20],iconAnchor:[10,10]});
-  if(!marker)marker=L.marker(ll,{icon}).addTo(map);else marker.setLatLng(ll).setIcon(icon);
-  const line=pts.filter(q=>Date.now()-q.t<6*3600e3).map(q=>[q.lat,q.lon]);
-  if(!trail)trail=L.polyline(line,{color:"#7c3aed",weight:4,opacity:.55}).addTo(map);else trail.setLatLngs(line);
-  if(!fitted){map.setView(ll,14);fitted=true;}
-  const name=p.name||"Your friend";
-  $("ttl").innerHTML=(ended?"":`<span class="live"></span>`)+esc(name)+(p.near?" · "+esc(p.near):"");
-  $("info").innerHTML=[ended?"Sharing ended":"Updated "+ago(p.t),p.alt?p.alt.toLocaleString()+" m":"",p.spd!=null&&p.spd>3?Math.round(p.spd)+" km/h":"",!ended&&p.until?"live until "+hhmm(p.until):""].filter(Boolean).join(" · ")+(stale&&!ended?"<br>No update for a while: they may be on a lift or without signal.":"");
-  const q=encodeURIComponent(name);
-  $("btns").innerHTML=`<a class="pri" href="https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${q}">Apple Maps</a><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}">Google Maps</a>`+(/iPhone|iPad|iPod/.test(navigator.userAgent)?"":`<a href="geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}(${q})">Other app</a>`);
-}
+  pts.sort((a,b)=>a.t-b.t);
+  people={};pts.forEach(m=>{const id=group?(m.id||"solo"):"solo";(people[id]=people[id]||{trail:[]});people[id].last=m;people[id].trail.push([m.lat,m.lon]);});
+  draw();render();}
+const gone=p=>p.ended||(p.until&&p.until<Date.now());
+function draw(){
+  const all=[];
+  for(const id in people){const P=people[id],p=P.last,ll=[p.lat,p.lon];const stale=Date.now()-p.t>15*60000;
+    if(group&&gone(p)){if(markers[id]){map.removeLayer(markers[id]);delete markers[id];}if(trails[id]){map.removeLayer(trails[id]);delete trails[id];}continue;}
+    all.push(ll);const c=group?colorOf(id):"#7c3aed",old=stale||gone(p);
+    const icon=group?L.divIcon({className:"",html:`<div class="fm${old?" old":""}${id===me.id?" me":""}" style="background:${c}">${esc(initials(p.name))}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
+      :L.divIcon({className:"",html:`<div class="dot${old?" old":""}"></div>`,iconSize:[20,20],iconAnchor:[10,10]});
+    if(!markers[id])markers[id]=L.marker(ll,{icon}).addTo(map).bindTooltip(esc(p.name||"Friend"),{direction:"top",offset:[0,-16]});else markers[id].setLatLng(ll).setIcon(icon);
+    const line=P.trail.slice(-200);if(!trails[id])trails[id]=L.polyline(line,{color:c,weight:4,opacity:.5}).addTo(map);else trails[id].setLatLngs(line);}
+  if(!fitted&&all.length){fitted=true;if(all.length===1)map.setView(all[0],14);else map.fitBounds(L.latLngBounds(all).pad(.3),{maxZoom:15});}}
+function render(){
+  const ids=Object.keys(people);
+  if(!group){
+    if(!ids.length){$("ttl").textContent="Waiting for the first position…";$("info").textContent="This updates on its own. Your friend may not have GPS signal yet.";return;}
+    const p=people[ids[0]].last,ended=gone(p),stale=Date.now()-p.t>15*60000;const name=p.name||"Your friend";
+    $("ttl").innerHTML=(ended?"":`<span class="live"></span>`)+esc(name)+(p.near?" · "+esc(p.near):"");
+    $("info").innerHTML=[ended?"Sharing ended":"Updated "+ago(p.t),p.alt?p.alt.toLocaleString()+" m":"",p.spd!=null&&p.spd>3?Math.round(p.spd)+" km/h":"",!ended&&p.until?"live until "+hhmm(p.until):""].filter(Boolean).join(" · ")+(stale&&!ended?"<br>No update for a while: they may be on a lift or without signal.":"");
+    $("btns").innerHTML=mapsLinks(p,name,"b",true).replace('class="b"','class="b pri"');return;}
+  const active=ids.filter(id=>!gone(people[id].last));
+  $("ttl").innerHTML=`<span class="live"></span>Ski group · ${active.length} sharing`;
+  $("info").textContent=active.length?"Tap a name to find them, or open their spot in your map app.":"No one is sharing right now. This page updates on its own.";
+  $("list").innerHTML=active.sort((a,b)=>(people[a].last.name||"").localeCompare(people[b].last.name||"")).map(id=>{const p=people[id].last;
+    return `<div class="mem"><span class="av" style="background:${colorOf(id)}" data-go="${esc(id)}">${esc(initials(p.name))}</span><div class="mx" data-go="${esc(id)}"><b>${esc(p.name||"Friend")}${id===me.id?" (you)":""}</b><div class="sub">${esc(p.near||"")}${p.near?" · ":""}${ago(p.t)}</div></div><div class="ml">${mapsLinks(p,p.name,"",false).replace(">Apple Maps<",">Apple<").replace(">Google Maps<",">Google<")}</div></div>`;}).join("");
+  $("btns").innerHTML=(watch!=null?`<button class="b" id="stopMe">Stop sharing my spot</button>`:`<button class="b pri" id="shareMe">📍 Share my spot with the group</button>`)+(isIOS?`<a class="b" href="skiplanner://group?g=${topic}">Open in Ski Planner</a>`:"");
+  const sm=$("shareMe");if(sm)sm.onclick=startSharing;const st=$("stopMe");if(st)st.onclick=stopSharing;}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(!g)return;const P=people[g.dataset.go];if(P)map.setView([P.last.lat,P.last.lon],15.5);});
 load();setInterval(load,30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load();});
 </script>

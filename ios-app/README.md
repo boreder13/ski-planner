@@ -24,6 +24,23 @@ Replace `www/index.html` (or pull the latest repository), then run `npx cap sync
 - **Strava** (native app and web app): tap **Share GPX file**, save it to Files or AirDrop it to your Mac, then upload it at strava.com/upload with sport Snowboard. Strava's API now needs a paid Strava subscription; subscribers can instead create an app at strava.com/settings/api (website and Authorization Callback Domain `boreder13.github.io`), paste its Client ID and Secret under "Strava subscriber? Set up one-tap upload", then Connect and "Upload this day".
 - **Whoop** (native app): create an app at developer-dashboard.whoop.com with redirect URL `https://boreder13.github.io/ski-planner/callback.html` and scopes `read:workout`, `read:cycles`, `offline`; paste its Client ID and Secret, then Connect. Shows day strain and heart rate plus each workout's strain and heart rate.
 
+## Lock Screen and Dynamic Island (one-time setup)
+
+The app shows your next turn, distance, ETA and lift closing countdown on the Lock Screen and in the Dynamic Island while you ride. This needs a small widget extension that you add once in Xcode:
+
+1. In Xcode: **File → New → Target… → Widget Extension** → Next.
+2. Product Name: **SkiLiveActivity** (exactly). Tick **Include Live Activity**, untick **Include Control** and **Include Configuration App Intent**. Finish, then **Activate** if asked.
+3. In Terminal, from the `ios-app` folder: `bash add-live-activity.sh`
+4. Click **SkiLiveActivity** under Targets → **Signing & Capabilities** → Team: *your name (Personal Team)*.
+5. Pick the **App** scheme and your iPhone at the top, then press **Run**.
+
+Then tap **▶ Start ride**: the directions appear on the Lock Screen. Turn it off under More → Lock Screen. If nothing shows, check iPhone **Settings → Ski Planner → Live Activities** is on.
+
+## Group (Ride tab → Share my location)
+
+- **Start a group** and send the invite. Friends open it in any phone browser to see everyone, open anyone's spot in Apple Maps or Google Maps, and tap **Share my spot** to appear on your map (while that page is open).
+- Friends with the Ski Planner app tap **Open in Ski Planner** on the group page, or paste the link under **Join**.
+
 ## Share location (Ride tab)
 
 - **Send where I am now:** a one-time message with Apple Maps and Google Maps links.

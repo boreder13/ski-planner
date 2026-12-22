@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import ActivityKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -75,7 +76,10 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "shareFile", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "shareText", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "liveStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "liveUpdate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "liveEnd", returnType: CAPPluginReturnPromise)
     ]
     private let store = HKHealthStore()
     private var distanceType: HKQuantityType { HKQuantityType.quantityType(forIdentifier: .distanceDownhillSnowSports)! }
@@ -218,4 +222,76 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve()
         }
     }
+
+    // ----- Live Activity: ride directions on the Lock Screen and in the Dynamic Island -----
+    @available(iOS 16.1, *)
+    private func liveState(_ call: CAPPluginCall) -> SkiActivityAttributes.ContentState {
+        let cut = call.getDouble("cutAt") ?? 0
+        return SkiActivityAttributes.ContentState(
+            icon: call.getString("icon") ?? "🏂", title: call.getString("title") ?? "", sub: call.getString("sub") ?? "",
+            then: call.getString("then") ?? "", stop: call.getString("stop") ?? "", stopIdx: call.getInt("stopIdx") ?? 0,
+            stops: call.getInt("stops") ?? 0, dist: call.getString("dist") ?? "", eta: call.getString("eta") ?? "",
+            late: call.getBool("late") ?? false, progress: call.getDouble("progress") ?? 0, color: call.getString("color") ?? "",
+            cutLabel: call.getString("cutLabel") ?? "", cutAt: cut > 0 ? Date(timeIntervalSince1970: cut / 1000) : nil,
+            off: call.getBool("off") ?? false)
+    }
+
+    @objc func liveStart(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.reject("Live Activities need iOS 16.2 or later"); return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { call.reject("Live Activities are turned off for Ski Planner in Settings"); return }
+        let state = liveState(call)
+        let trip = call.getString("trip") ?? "Ski day"
+        Task {
+            for a in Activity<SkiActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            do {
+                let a = try Activity.request(attributes: SkiActivityAttributes(trip: trip),
+                                             content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(20 * 60)),
+                                             pushType: nil)
+                call.resolve(["id": a.id])
+            } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    @objc func liveUpdate(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(); return }
+        let state = liveState(call)
+        Task {
+            for a in Activity<SkiActivityAttributes>.activities {
+                await a.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(20 * 60)))
+            }
+            call.resolve(["active": !Activity<SkiActivityAttributes>.activities.isEmpty])
+        }
+    }
+
+    @objc func liveEnd(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(); return }
+        Task {
+            for a in Activity<SkiActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            call.resolve()
+        }
+    }
+}
+
+// Same type as in the SkiLiveActivity extension (ios-app/live-activity/SkiActivityAttributes.swift).
+
+@available(iOS 16.1, *)
+struct SkiActivityAttributes: ActivityAttributes {
+    public struct ContentState: Codable, Hashable {
+        var icon: String        // 🚡 🏂 🚶 🏁
+        var title: String       // "Take Télécabine Express"
+        var sub: String         // "gondola up to TGV · ~12 min"
+        var then: String        // next instruction
+        var stop: String        // next stop name
+        var stopIdx: Int
+        var stops: Int
+        var dist: String        // "2.7 km"
+        var eta: String         // "12:55"
+        var late: Bool
+        var progress: Double    // 0...1 along the day's route
+        var color: String       // hex tint for the current piste/lift
+        var cutLabel: String    // "Lifts close"
+        var cutAt: Date?        // countdown target
+        var off: Bool           // off the planned route
+    }
+    var trip: String
 }
