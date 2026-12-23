@@ -12,7 +12,7 @@ private extension Color {
     }
 }
 
-private func tint(_ s: SkiActivityAttributes.ContentState) -> Color {
+private func accentColor(_ s: SkiActivityAttributes.ContentState) -> Color {
     if s.off { return .orange }
     let c = Color(hex: s.color.isEmpty ? "#7c3aed" : s.color)
     return s.color.lowercased() == "#0a0a0a" ? .white : c
@@ -42,7 +42,7 @@ struct SkiLockScreenView: View {
                 Text(s.icon)
                     .font(.system(size: 26))
                     .frame(width: 46, height: 46)
-                    .background(Circle().fill(tint(s).opacity(0.28)))
+                    .background(Circle().fill(accentColor(s).opacity(0.28)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.title).font(.headline).lineLimit(1)
                     Text(s.sub).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -57,7 +57,7 @@ struct SkiLockScreenView: View {
                         .foregroundStyle(s.late ? Color.orange : Color.secondary)
                 }
             }
-            ProgressView(value: max(0, min(1, s.progress))).tint(tint(s))
+            ProgressView(value: max(0, min(1, s.progress))).tint(accentColor(s))
             HStack {
                 Text("\(s.stopIdx)/\(s.stops) · \(s.stop)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 6)
@@ -92,7 +92,7 @@ struct SkiLiveActivityLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(s.sub).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        ProgressView(value: max(0, min(1, s.progress))).tint(tint(s))
+                        ProgressView(value: max(0, min(1, s.progress))).tint(accentColor(s))
                         HStack {
                             Text("Next: \(s.stop)").font(.caption).lineLimit(1)
                             Spacer(minLength: 6)
@@ -103,11 +103,11 @@ struct SkiLiveActivityLiveActivity: Widget {
             } compactLeading: {
                 Text(s.icon)
             } compactTrailing: {
-                Text(s.dist).monospacedDigit().foregroundStyle(tint(s))
+                Text(s.dist).monospacedDigit().foregroundStyle(accentColor(s))
             } minimal: {
                 Text(s.icon)
             }
-            .keylineTint(tint(s))
+            .keylineTint(accentColor(s))
         }
     }
 }
